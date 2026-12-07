@@ -441,8 +441,10 @@ import {
   isTrustedDashboardOrigin,
   mintWsTicket,
   originOf,
+  renameFailureDetail,
   renameSessionViaTab,
   sessionMutationFence,
+  summarizeRenameFailures,
   ticketFailureHelp,
 } from './lib/dashboard-bridge.mjs';
 import {
@@ -819,7 +821,7 @@ import {
 } from './lib/legacy-session-fork.mjs';
 import { buildCleanClipboardPayload, writeAssistantClipboardEvent } from './lib/assistant-clipboard.mjs';
 import { normalizeMessageTimestamp } from './lib/message-meta.mjs';
-import { setRailCopyEnabled } from './lib/message-actions.mjs';
+import { copyMarkdownSource, setRailCopyEnabled } from './lib/message-actions.mjs';
 import { createMessageThreadUi } from './lib/message-thread-ui.mjs';
 import {
   createBrowserSpeech,
@@ -20366,7 +20368,7 @@ async function renameSessionViaGatewayRpc(sessionId, title) {
       pending: result?.pending === true,
     };
   } catch (error) {
-    console.warn('[Hermes Browser] session.title rename RPC failed:', error);
+    console.warn(`[Hermes Browser] session.title rename RPC failed: ${renameFailureDetail(error)}`);
     return { ok: false, reason: 'rpc-rejected', detail: error?.message || String(error) };
   }
 }
@@ -20385,7 +20387,7 @@ async function renameSessionViaGatewayRest(sessionId, title) {
     return {
       ok: false,
       reason: `rest-${response.status}`,
-      detail: payload?.error?.message || payload?.error || '',
+      detail: renameFailureDetail(payload?.error),
     };
   }
   const titleFromServer = String(payload?.session?.title || payload?.title || '').trim();
@@ -20520,7 +20522,7 @@ async function renameHermesSessionTitle(sessionId, title, { quiet = false } = {}
 
   if (!persisted) {
     const message = sessionRenameFailureMessage(failures);
-    console.warn('[Hermes Browser] Session rename was not confirmed by Hermes:', failures);
+    console.warn(`[Hermes Browser] Session rename was not confirmed by Hermes: ${summarizeRenameFailures(failures)}`);
     if (!quiet) setStatus('warn', 'Could not rename session', message, { translateDetail: false });
     throw new Error(message);
   }
@@ -22902,6 +22904,7 @@ function messageThreadUi() {
   panelMessageThread ||= createMessageThreadUi({
     root: els.messages, document, window, locale: getLocale, translate: translateUiText,
     onCopy: (record, node) => copyMessageRecord(record.role, record, node),
+    onCopyMarkdown: (record) => copyMarkdownSource({ role: record.role, content: record.content, clipboard: navigator.clipboard }),
     canReadAloud: () => readAloudRouteOrder(readAloudAvailability()).length > 0,
     readAloudStateFor: (record) => readAloudStateOf(record),
     onReadAloud: (record, node) => { void toggleReadAloud(record, node); },
